@@ -1,4 +1,6 @@
-
+import { Link } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
+import Workload from './pages/Workload'
 import {
   ArrowRight,
   Sparkles,
@@ -31,7 +33,7 @@ const features = [
   },
 ];
 
-function App() {
+function Home() {
   return (
     <div className="min-h-screen bg-[#080b18] text-white">
       {/* Navigation */}
@@ -62,7 +64,7 @@ function App() {
             href="#optimizer"
             className="hidden items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-violet-100 sm:flex"
           >
-            Try for free <ArrowRight size={16} />
+            <Link to="/workload">Try for free</Link> <ArrowRight size={16} />
           </a>
 
           <a href="#features" className="text-white md:hidden" aria-label="View features">
@@ -99,7 +101,7 @@ function App() {
                 href="#optimizer"
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-8 py-4 font-semibold shadow-lg shadow-violet-600/25 transition hover:bg-violet-500 sm:w-auto"
               >
-                Calculate my savings <ArrowRight size={19} />
+                <Link to="/workload">Calculate my savings</Link><ArrowRight size={19} />
               </a>
 
               <a
@@ -279,7 +281,7 @@ function App() {
               href="#optimizer"
               className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-8 py-4 font-semibold transition hover:bg-violet-500"
             >
-              Start optimizing <ArrowRight size={18} />
+              <Link to="/workload">Start optimizing</Link> <ArrowRight size={18} />
             </a>
           </div>
         </section>
@@ -296,6 +298,16 @@ function App() {
       </footer>
     </div>
   );
+}
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/workload" element={<Workload />} />
+      </Routes>
+    </BrowserRouter>
+  )
 }
 
 export default App;
