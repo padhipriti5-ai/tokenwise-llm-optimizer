@@ -4,6 +4,18 @@ import { ArrowLeft, Plus, Trash2, Cpu } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { models } from '../data/models'
 import { calculateCost, calculateSavings } from '../utils/costEngine'
+import {
+    BarChart,
+    Bar,
+    XAxis,
+    YAxis,
+    CartesianGrid,
+    Tooltip,
+    ResponsiveContainer,
+    Legend,
+} from 'recharts'
+
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 const providerNames = [...new Set(models.map(model => model.provider))]
 
 type Provider = string
@@ -15,6 +27,7 @@ const getProviderModels = (provider: string) =>
 
 type WorkloadLine = {
     id: number
+    dbId?: string
     name: string
     provider: Provider
     model: string
@@ -25,6 +38,17 @@ type WorkloadLine = {
     quality: string
     repeatedPrefix: number
     batchEligible: number
+}
+type DatabaseWorkload = {
+    id: string
+    name: string
+    provider: string
+    model_id: string
+    requests: number
+    input_tokens: number
+    output_tokens: number
+    repeated_prefix: string | number
+    batch_eligible: string | number
 }
 
 const createLine = (id: number): WorkloadLine => {
@@ -48,6 +72,8 @@ const createLine = (id: number): WorkloadLine => {
 
 function Workload() {
     const [showResults, setShowResults] = useState(false)
+    const [isSaving, setIsSaving] = useState(false)
+    const [saveError, setSaveError] = useState('')
     const [results, setResults] = useState<
         {
             name: string
@@ -67,8 +93,44 @@ function Workload() {
     })
 
     useEffect(() => {
-        localStorage.setItem('tokenwise-workloads', JSON.stringify(lines))
-    }, [lines])
+        const loadWorkloads = async () => {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/workloads`)
+
+                if (!response.ok) {
+                    throw new Error('Failed to load workloads')
+                }
+
+                const data: { workloads: DatabaseWorkload[] } =
+                    await response.json()
+
+                if (data.workloads.length > 0) {
+                    const databaseLines: WorkloadLine[] = data.workloads.map(
+                        (item, index) => ({
+                            id: index + 1,
+                            dbId: item.id,
+                            name: item.name,
+                            provider: item.provider,
+                            model: item.model_id,
+                            requests: item.requests,
+                            inputTokens: item.input_tokens,
+                            outputTokens: item.output_tokens,
+                            task: 'Chat',
+                            quality: 'Good enough',
+                            repeatedPrefix: Number(item.repeated_prefix),
+                            batchEligible: Number(item.batch_eligible),
+                        })
+                    )
+
+                    setLines(databaseLines)
+                }
+            } catch (error) {
+                console.error('Database loading error:', error)
+            }
+        }
+
+        loadWorkloads()
+    }, [])
 
     const updateLine = (
         id: number,
@@ -97,62 +159,121 @@ function Workload() {
         setLines(current => [...current, createLine(Date.now())])
     }
 
-    const removeLine = (id: number) => {
-        setLines(current => current.filter(line => line.id !== id))
+    const removeLine = async (id: number) => {
+        const line = lines.find(item => item.id === id)
+
+        if (!line) return
+
+        try {
+            // Delete from PostgreSQL if this workload exists there
+            if (line.dbId) {
+                const response = await fetch(
+                    `${API_BASE_URL}/api/workloads/${line.dbId}`,
+                    { method: 'DELETE' }
+                )
+
+                if (!response.ok) {
+                    throw new Error('Failed to delete workload')
+                }
+            }
+
+            // Remove from frontend
+            setLines(current => current.filter(item => item.id !== id))
+
+        } catch (error) {
+            console.error('Delete error:', error)
+            alert('Unable to delete workload. Please try again.')
+        }
     }
-    const calculateResults = () => {
-        const calculatedResults = lines.map(line => {
-            const selectedModel = models.find(
-                model => model.id === line.model
-            )
+    const calculateResults = async () => {
+        setIsSaving(true)
+        setSaveError('')
 
-            if (!selectedModel) return null
+        try {
+            // Save all workloads to PostgreSQL
+            for (const line of lines) {
+                const response = await fetch(`${API_BASE_URL}/api/workloads`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        name: line.name || `Workload ${line.id}`,
+                        provider: line.provider,
+                        modelId: line.model,
+                        requests: line.requests,
+                        inputTokens: line.inputTokens,
+                        outputTokens: line.outputTokens,
+                        repeatedPrefix: line.repeatedPrefix,
+                        batchEligible: line.batchEligible,
+                    }),
+                })
 
-            const current = calculateCost(line, selectedModel, false)
-
-            const tierRank = {
-                flagship: 0,
-                mid: 1,
-                small: 2,
+                if (!response.ok) {
+                    throw new Error('Unable to save workload.')
+                }
             }
 
-            const desiredTier =
-                line.quality === 'Frontier'
-                    ? 0
-                    : line.quality === 'Good enough'
-                        ? 1
-                        : 2
+            // Existing cost calculation
+            const calculatedResults = lines.map(line => {
+                const selectedModel = models.find(
+                    model => model.id === line.model
+                )
 
-            const selectedRank = tierRank[selectedModel.tier]
-            const optimizedRank = Math.max(selectedRank, desiredTier)
+                if (!selectedModel) return null
 
-            const optimizedModel = models.find(
-                model =>
-                    model.provider === selectedModel.provider &&
-                    tierRank[model.tier] === optimizedRank
-            ) ?? selectedModel
+                const current = calculateCost(line, selectedModel, false)
 
-            const optimized = calculateCost(line, optimizedModel, true)
+                const tierRank = {
+                    flagship: 0,
+                    mid: 1,
+                    small: 2,
+                }
 
-            return {
-                name: line.name || `Workload ${line.id}`,
-                model: `${selectedModel.name} → ${optimizedModel.name}`,
-                currentCost: current.total,
-                optimizedCost: optimized.total,
-                savings: calculateSavings(
-                    current.total,
-                    optimized.total
-                ).monthlySavings,
-            }
-        })
+                const desiredTier =
+                    line.quality === 'Frontier'
+                        ? 0
+                        : line.quality === 'Good enough'
+                            ? 1
+                            : 2
 
-        setResults(
-            calculatedResults.filter(
-                (item): item is NonNullable<typeof item> => item !== null
+                const selectedRank = tierRank[selectedModel.tier]
+                const optimizedRank = Math.max(selectedRank, desiredTier)
+
+                const optimizedModel = models.find(
+                    model =>
+                        model.provider === selectedModel.provider &&
+                        tierRank[model.tier] === optimizedRank
+                ) ?? selectedModel
+
+                const optimized = calculateCost(line, optimizedModel, true)
+
+                return {
+                    name: line.name || `Workload ${line.id}`,
+                    model: `${selectedModel.name} → ${optimizedModel.name}`,
+                    currentCost: current.total,
+                    optimizedCost: optimized.total,
+                    savings: calculateSavings(
+                        current.total,
+                        optimized.total
+                    ).monthlySavings,
+                }
+            })
+
+            setResults(
+                calculatedResults.filter(
+                    (item): item is NonNullable<typeof item> => item !== null
+                )
             )
-        )
 
-        setShowResults(true)
+            setShowResults(true)
+
+        } catch (error) {
+            console.error(error)
+            setSaveError('Could not save workloads. Please check that the backend is running.')
+        } finally {
+            setIsSaving(false)
+        }
     }
     return (
         <main className="min-h-screen bg-[#080b18] px-5 py-10 text-white">
@@ -293,10 +414,16 @@ function Workload() {
                 </button>
 
                 <div className="mt-10 flex justify-end">
-                    <button onClick={calculateResults}
-                        className="rounded-lg bg-violet-600 px-7 py-3 font-semibold hover:bg-violet-500">
-                        Continue
+                    <button
+                        onClick={calculateResults}
+                        disabled={isSaving}
+                        className="rounded-lg bg-violet-600 px-7 py-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
+                    >
+                        {isSaving ? 'Saving...' : 'Continue'}
                     </button>
+                    {saveError && (
+                        <p className="mt-3 text-sm text-red-400">{saveError}</p>
+                    )}
                     {showResults && (
                         <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
                             <h2 className="mb-6 text-2xl font-bold">Your Cost Results</h2>
@@ -329,7 +456,110 @@ function Workload() {
                                             </p>
                                         </div>
                                     </div>
+                                    <div className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+                                        <h3 className="mb-2 text-lg font-semibold">
+                                            Monthly Cost Comparison
+                                        </h3>
 
+                                        <p className="mb-6 text-sm text-gray-400">
+                                            Compare your current and optimized AI spending.
+                                        </p>
+
+                                        <div className="h-72 w-full">
+                                            <ResponsiveContainer width="100%" height="100%">
+                                                <BarChart
+                                                    data={results.map(item => ({
+                                                        name: item.name,
+                                                        Current: item.currentCost,
+                                                        Optimized: item.optimizedCost,
+                                                    }))}
+                                                >
+                                                    <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+                                                    <XAxis dataKey="name" stroke="#9CA3AF" />
+                                                    <YAxis
+                                                        stroke="#9CA3AF"
+                                                        tickFormatter={(value) => `$${value}`}
+                                                    />
+                                                    <Tooltip
+                                                        formatter={(value) => `$${Number(value).toFixed(2)}`}
+                                                        contentStyle={{
+                                                            backgroundColor: '#111827',
+                                                            border: '1px solid #374151',
+                                                            borderRadius: '12px',
+                                                        }}
+                                                    />
+                                                    <Legend />
+                                                    <Bar
+                                                        dataKey="Current"
+                                                        fill="#818CF8"
+                                                        radius={[5, 5, 0, 0]}
+                                                    />
+                                                    <Bar
+                                                        dataKey="Optimized"
+                                                        fill="#34D399"
+                                                        radius={[5, 5, 0, 0]}
+                                                    />
+                                                </BarChart>
+                                            </ResponsiveContainer>
+                                        </div>
+                                    </div>
+                                    <div className="mt-8">
+                                        <h3 className="mb-2 text-xl font-bold">
+                                            Top Model Recommendations
+                                        </h3>
+
+                                        <p className="mb-5 text-sm text-gray-400">
+                                            Compare available models for your workload.
+                                        </p>
+
+                                        {lines.map(line => {
+                                            const recommendations = models
+                                                .filter(model => model.provider === line.provider)
+                                                .map(model => ({
+                                                    ...model,
+                                                    estimatedCost: calculateCost(line, model, true).total,
+                                                }))
+                                                .sort((a, b) => a.estimatedCost - b.estimatedCost)
+                                                .slice(0, 3)
+
+                                            return (
+                                                <div key={line.id} className="mb-6">
+                                                    <h4 className="mb-3 font-semibold">
+                                                        {line.name || `Workload ${line.id}`}
+                                                    </h4>
+
+                                                    <div className="grid gap-4 md:grid-cols-3">
+                                                        {recommendations.map((model, index) => (
+                                                            <div
+                                                                key={model.id}
+                                                                className="rounded-xl border border-white/10 bg-white/[0.03] p-4"
+                                                            >
+                                                                <p className="text-xs text-gray-400">
+                                                                    Option {index + 1}
+                                                                </p>
+
+                                                                <h5 className="mt-2 font-bold">
+                                                                    {model.name}
+                                                                </h5>
+
+                                                                <p className="mt-1 text-sm text-gray-400">
+                                                                    {model.tier}
+                                                                </p>
+
+                                                                <p className="mt-4 text-xl font-bold text-green-400">
+                                                                    ${model.estimatedCost.toFixed(2)}
+                                                                </p>
+
+                                                                <p className="text-xs text-gray-400">
+                                                                    Estimated monthly cost
+                                                                </p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
                                     <h3 className="mb-4 mt-8 text-lg font-semibold">Workload Breakdown</h3>
 
                                     {results.map((item, index) => (

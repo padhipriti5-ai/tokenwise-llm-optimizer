@@ -20,8 +20,12 @@ export type CostBreakdown = {
 
 const PER_MILLION = 1_000_000
 
+function safeNumber(value: number): number {
+    return Number.isFinite(value) ? Math.max(0, value) : 0
+}
+
 function safePercent(value: number): number {
-    return Math.min(100, Math.max(0, value || 0)) / 100
+    return Math.min(100, safeNumber(value)) / 100
 }
 
 export function calculateCost(
@@ -29,25 +33,25 @@ export function calculateCost(
     model: Model,
     useOptimizations = false
 ): CostBreakdown {
-    const requests = Math.max(0, workload.requests)
-    const totalInput = requests * Math.max(0, workload.inputTokens)
-    const totalOutput = requests * Math.max(0, workload.outputTokens)
+    const requests = safeNumber(workload.requests)
+    const totalInput = requests * safeNumber(workload.inputTokens)
+    const totalOutput = requests * safeNumber(workload.outputTokens)
 
     const batchShare = useOptimizations
         ? safePercent(workload.batchEligible)
         : 0
 
-    const cacheShare = useOptimizations &&
-        model.cachedInputPrice !== undefined
-        ? safePercent(workload.repeatedPrefix)
-        : 0
+    const cacheShare =
+        useOptimizations && model.cachedInputPrice !== undefined
+            ? safePercent(workload.repeatedPrefix)
+            : 0
 
-    // Batch is applied first. Caching applies only to
-    // the remaining non-batch input tokens.
-    // This avoids double-counting overlapping discounts.
+    // Batch and caching are treated as separate token groups.
+    // This prevents applying both discounts to the same tokens.
 
     const batchInputTokens = totalInput * batchShare
     const regularInputTokens = totalInput - batchInputTokens
+
     const cachedTokens = regularInputTokens * cacheShare
     const normalTokens = regularInputTokens - cachedTokens
 
@@ -57,7 +61,7 @@ export function calculateCost(
     const batchInputCost =
         (batchInputTokens / PER_MILLION) *
         model.inputPrice *
-        (1 - model.batchDiscount)
+        (1 - safePercent(model.batchDiscount * 100))
 
     const inputCost =
         (normalTokens / PER_MILLION) * model.inputPrice
@@ -69,7 +73,7 @@ export function calculateCost(
     const batchOutputCost =
         (batchOutputTokens / PER_MILLION) *
         model.outputPrice *
-        (1 - model.batchDiscount)
+        (1 - safePercent(model.batchDiscount * 100))
 
     const outputCost =
         (normalOutputTokens / PER_MILLION) * model.outputPrice
@@ -95,13 +99,16 @@ export function calculateSavings(
     currentCost: number,
     optimizedCost: number
 ) {
-    const monthlySavings = Math.max(0, currentCost - optimizedCost)
+    const current = safeNumber(currentCost)
+    const optimized = safeNumber(optimizedCost)
+
+    const monthlySavings = Math.max(0, current - optimized)
 
     return {
         monthlySavings,
         annualSavings: monthlySavings * 12,
-        savingsPercent: currentCost > 0
-            ? (monthlySavings / currentCost) * 100
+        savingsPercent: current > 0
+            ? (monthlySavings / current) * 100
             : 0,
     }
 }
