@@ -1,16 +1,7 @@
-
+﻿
 import { Router } from 'express'
 import { validateGeminiWorkload } from '../utils/workloadValidation.js'
 const router = Router()
-
-const allowedProviders = [
-    'OpenAI',
-    'Anthropic',
-    'Google Gemini',
-    'Mistral',
-    'DeepSeek',
-    'Groq',
-]
 
 router.post('/', async (req, res) => {
     try {
@@ -130,3 +121,4 @@ ${description.trim()}
 })
 
 export default router
+

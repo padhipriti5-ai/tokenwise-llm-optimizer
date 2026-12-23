@@ -1,4 +1,4 @@
-const allowedProviders = [
+﻿const allowedProviders = [
     'OpenAI',
     'Anthropic',
     'Google Gemini',
@@ -7,25 +7,31 @@ const allowedProviders = [
     'Groq',
 ]
 
-export function validateGeminiWorkload(parsed: any) {
-    if (!parsed || typeof parsed !== 'object') {
+export function validateGeminiWorkload(parsed: unknown) {
+    if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed)
+    ) {
         return null
     }
 
+    const data = parsed as Record<string, unknown>
+
     const result = {
-        name: String(parsed.name || 'My AI Workload').slice(0, 150),
+        name: String(data.name || 'My AI Workload').slice(0, 150),
         provider:
             allowedProviders.find(
                 item =>
                     item.toLowerCase() ===
-                    String(parsed.provider).toLowerCase()
+                    String(data.provider).toLowerCase()
             ) || 'OpenAI',
-        requests: Math.round(Number(parsed.requests)),
-        inputTokens: Math.round(Number(parsed.inputTokens)),
-        outputTokens: Math.round(Number(parsed.outputTokens)),
-        task: String(parsed.task || 'General AI task').slice(0, 100),
-        repeatedPrefix: Number(parsed.repeatedPrefix),
-        batchEligible: Number(parsed.batchEligible),
+        requests: Math.round(Number(data.requests)),
+        inputTokens: Math.round(Number(data.inputTokens)),
+        outputTokens: Math.round(Number(data.outputTokens)),
+        task: String(data.task || 'General AI task').slice(0, 100),
+        repeatedPrefix: Number(data.repeatedPrefix),
+        batchEligible: Number(data.batchEligible),
     }
 
     const values = [

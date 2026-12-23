@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, Plus, Trash2, Cpu } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { models } from '../data/models'
-import { calculateCost, calculateSavings } from '../utils/costEngine'
+import { calculateCost } from '../utils/costEngine'
+import { getModelRecommendations } from '../utils/modelRecommendations'
+import type { QualityRequirement } from '../utils/modelRecommendations'
 import {
     BarChart,
     Bar,
@@ -35,7 +37,7 @@ type WorkloadLine = {
     inputTokens: number
     outputTokens: number
     task: string
-    quality: string
+    quality: QualityRequirement
     repeatedPrefix: number
     batchEligible: number
 }
@@ -64,7 +66,7 @@ const createLine = (id: number): WorkloadLine => {
         inputTokens: 1000,
         outputTokens: 500,
         task: 'Chat',
-        quality: 'Good enough',
+        quality: 'good enough is fine',
         repeatedPrefix: 0,
         batchEligible: 0,
     }
@@ -90,7 +92,25 @@ function Workload() {
     const [lines, setLines] = useState<WorkloadLine[]>(() => {
         try {
             const saved = localStorage.getItem('tokenwise-workloads')
-            return saved ? JSON.parse(saved) as WorkloadLine[] : [createLine(1)]
+            if (!saved) return [createLine(1)]
+
+            const parsed = JSON.parse(saved) as Array<
+                Omit<WorkloadLine, 'quality'> & { quality?: string }
+            >
+
+            return parsed.map(line => {
+                const oldQuality = String(line.quality ?? '')
+
+                return {
+                    ...line,
+                    quality:
+                        oldQuality === 'Frontier' || oldQuality === 'must stay frontier'
+                            ? 'must stay frontier'
+                            : oldQuality === 'Cheapest' || oldQuality === 'cheapest that works'
+                                ? 'cheapest that works'
+                                : 'good enough is fine',
+                }
+            })
         } catch {
             return [createLine(1)]
         }
@@ -199,7 +219,7 @@ function Workload() {
                             inputTokens: item.input_tokens,
                             outputTokens: item.output_tokens,
                             task: 'Chat',
-                            quality: 'Good enough',
+                            quality: 'good enough is fine',
                             repeatedPrefix: Number(item.repeated_prefix),
                             batchEligible: Number(item.batch_eligible),
                         })
@@ -307,27 +327,13 @@ function Workload() {
 
                 const current = calculateCost(line, selectedModel, false)
 
-                const tierRank = {
-                    flagship: 0,
-                    mid: 1,
-                    small: 2,
-                }
+                const recommendations = getModelRecommendations(
+                    line,
+                    models,
+                    selectedModel
+                )
 
-                const desiredTier =
-                    line.quality === 'Frontier'
-                        ? 0
-                        : line.quality === 'Good enough'
-                            ? 1
-                            : 2
-
-                const selectedRank = tierRank[selectedModel.tier]
-                const optimizedRank = Math.max(selectedRank, desiredTier)
-
-                const optimizedModel = models.find(
-                    model =>
-                        model.provider === selectedModel.provider &&
-                        tierRank[model.tier] === optimizedRank
-                ) ?? selectedModel
+                const optimizedModel = recommendations[0] ?? selectedModel
 
                 const optimized = calculateCost(line, optimizedModel, true)
 
@@ -336,10 +342,7 @@ function Workload() {
                     model: `${selectedModel.name} → ${optimizedModel.name}`,
                     currentCost: current.total,
                     optimizedCost: optimized.total,
-                    savings: calculateSavings(
-                        current.total,
-                        optimized.total
-                    ).monthlySavings,
+                    savings: current.total - optimized.total,
                 }
             })
 
@@ -501,8 +504,12 @@ function Workload() {
                                     <select value={line.quality}
                                         onChange={e => updateLine(line.id, 'quality', e.target.value)}
                                         className="mt-2 w-full rounded-lg border border-white/10 bg-[#111629] px-4 py-3 text-white">
-                                        {['Frontier', 'Good enough', 'Cheapest'].map(q => (
-                                            <option key={q}>{q}</option>
+                                        {[
+                                            'must stay frontier',
+                                            'good enough is fine',
+                                            'cheapest that works',
+                                        ].map(q => (
+                                            <option key={q} value={q}>{q}</option>
                                         ))}
                                     </select>
                                 </label>
@@ -629,14 +636,17 @@ function Workload() {
                                         </p>
 
                                         {lines.map(line => {
-                                            const recommendations = models
-                                                .filter(model => model.provider === line.provider)
-                                                .map(model => ({
-                                                    ...model,
-                                                    estimatedCost: calculateCost(line, model, true).total,
-                                                }))
-                                                .sort((a, b) => a.estimatedCost - b.estimatedCost)
-                                                .slice(0, 3)
+                                            const currentModel = models.find(
+                                                model => model.id === line.model
+                                            )
+
+                                            if (!currentModel) return null
+
+                                            const recommendations = getModelRecommendations(
+                                                line,
+                                                models,
+                                                currentModel
+                                            )
 
                                             return (
                                                 <div key={line.id} className="mb-6">
@@ -659,7 +669,16 @@ function Workload() {
                                                                 </h5>
 
                                                                 <p className="mt-1 text-sm text-gray-400">
-                                                                    {model.tier}
+                                                                    {model.provider} · {model.tier}
+                                                                </p>
+
+                                                                <p className={`mt-2 text-sm ${model.monthlySavings >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                                                    {model.monthlySavings >= 0 ? 'Potential savings:' : 'Additional cost:'}
+                                                                    ${Math.abs(model.monthlySavings).toFixed(2)}/month
+                                                                </p>
+
+                                                                <p className="mt-2 text-xs text-gray-400">
+                                                                    {model.tradeOff}
                                                                 </p>
 
                                                                 <p className="mt-4 text-xl font-bold text-green-400">
@@ -690,8 +709,9 @@ function Workload() {
                                                 <p className="text-sm">
                                                     Optimized: ${item.optimizedCost.toFixed(2)}
                                                 </p>
-                                                <p className="text-sm text-green-400">
-                                                    Saved: ${item.savings.toFixed(2)}
+                                                <p className={`text-sm ${item.savings >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                                    {item.savings >= 0 ? 'Saved:' : 'Additional cost:'}
+                                                    ${Math.abs(item.savings).toFixed(2)}
                                                 </p>
                                             </div>
                                         </div>

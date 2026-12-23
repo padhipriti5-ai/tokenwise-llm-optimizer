@@ -1,75 +1,207 @@
-# React + TypeScript + Vite
+# TokenWise – LLM Cost Optimizer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+TokenWise is an AI workload cost optimization platform that helps developers and businesses estimate, analyze, and reduce the cost of using Large Language Models (LLMs).
 
-Currently, two official plugins are available:
+Users can describe their AI workloads, calculate estimated token costs, explore optimization opportunities, and compare potential savings.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Features
 
-## React Compiler
+- **AI Workload Generator:** Convert plain-English workload descriptions into structured workload data using Gemini.
+- **Workload Management:** Add and manage AI workloads.
+- **Cost Estimation:** Calculate estimated input and output token costs.
+- **Caching Optimization:** Estimate potential savings from cached input tokens.
+- **Batch Optimization:** Calculate potential savings from eligible batch requests.
+- **Cost Comparison:** Compare estimated current and optimized costs.
+- **Savings Analysis:** View estimated monthly and annual savings.
+- **Model Recommendations:** Explore lower-cost model options.
+- **LLM Workload Validation:** Validate AI-generated workload data before using it.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Technology Stack
 
-## Expanding the ESLint configuration
+### Frontend
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- Recharts
+- Lucide React
+- React Router
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### Backend
+- Node.js
+- Express.js
+- TypeScript
+- PostgreSQL
+- Neon Database
+- Google Gemini API
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### Testing
+- Vitest
+- TypeScript
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+## Project Structure
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```text
+tokenwise-llm-optimizer/
+│
+├── src/
+│   ├── pages/
+│   ├── components/
+│   └── utils/
+│       └── costEngine.test.ts
+│
+├── server/
+│   ├── src/
+│   │   ├── routes/
+│   │   └── utils/
+│   │       ├── workloadValidation.ts
+│   │       └── workloadValidation.test.ts
+│   ├── package.json
+│   └── tsconfig.json
+│
+├── TESTS.md
+├── README.md
+└── package.json
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+## Getting Started
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+### Prerequisites
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- Node.js
+- npm
+- PostgreSQL database
+- Google Gemini API key
 
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/padhipriti5-ai/tokenwise-llm-optimizer.git
+cd tokenwise-llm-optimizer
 ```
+
+### 2. Install frontend dependencies
+
+```bash
+npm install
+```
+
+### 3. Install backend dependencies
+
+```bash
+cd server
+npm install
+```
+
+### 4. Configure environment variables
+
+Create a `.env` file inside the `server` directory.
+
+```env
+PORT=5000
+DATABASE_URL=your_neon_database_connection_string
+GEMINI_API_KEY=your_gemini_api_key
+```
+
+Never commit API keys or database credentials to GitHub.
+
+### 5. Start the backend
+
+From the `server` directory:
+
+```bash
+npm run dev
+```
+
+The backend runs on:
+
+`http://localhost:5000`
+
+### 6. Configure the frontend
+
+Create a `.env` file in the project root:
+
+```env
+VITE_API_URL=http://localhost:5000
+```
+
+### 7. Start the frontend
+
+From the project root:
+
+```bash
+npm run dev
+```
+
+Open the local URL displayed by Vite in your browser.
+
+## Testing
+
+### Frontend Cost Engine Tests
+
+```bash
+npx vitest run src/utils/costEngine.test.ts
+```
+
+### Backend LLM Validation Tests
+
+```bash
+cd server
+npx vitest run
+```
+
+### Backend Build
+
+```bash
+npm run build
+```
+
+### Frontend Build
+
+From the project root:
+
+```bash
+npm run build
+```
+
+See [TESTS.md](./TESTS.md) for test details and results.
+
+## Environment Variables
+
+| Variable | Description |
+|---|---|
+| PORT | Backend server port |
+| DATABASE_URL | PostgreSQL connection string |
+| GEMINI_API_KEY | Google Gemini API key |
+| VITE_API_URL | Frontend API base URL |
+
+## Deployment
+
+The intended deployment architecture is:
+
+- Frontend: Vercel
+- Backend: Render
+- Database: Neon PostgreSQL
+
+Deployment configuration and production environment variables must be configured separately.
+
+## Testing Results
+
+The project currently has 10 passing automated tests:
+
+- 8 Cost Engine tests
+- 2 LLM Workload Validation tests
+
+Both frontend and backend builds have been verified successfully.
+
+## Repository
+
+GitHub: https://github.com/padhipriti5-ai/tokenwise-llm-optimizer
+
+## Disclaimer
+
+Cost estimates are based on configured model pricing and workload assumptions. Actual AI provider charges may vary depending on usage, pricing changes, caching eligibility, and other provider-specific conditions.
+
+---
+
+**TokenWise – Understand your AI costs. Optimize your AI spending.**
