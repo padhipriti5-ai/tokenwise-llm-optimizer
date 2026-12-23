@@ -74,6 +74,10 @@ function Workload() {
     const [showResults, setShowResults] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const [saveError, setSaveError] = useState('')
+    const [description, setDescription] = useState('')
+    const [isGenerating, setIsGenerating] = useState(false)
+    const [intakeError, setIntakeError] = useState('')
+    const [intakeSuccess, setIntakeSuccess] = useState('')
     const [results, setResults] = useState<
         {
             name: string
@@ -91,7 +95,86 @@ function Workload() {
             return [createLine(1)]
         }
     })
+    const generateWorkload = async () => {
+        setIntakeError('')
+        setIntakeSuccess('')
 
+        if (description.trim().length < 10) {
+            setIntakeError('Please describe your workload in at least 10 characters.')
+            return
+        }
+
+        setIsGenerating(true)
+
+        try {
+            const response = await fetch(`${API_BASE_URL}/api/intake`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ description }),
+            })
+
+            const data = await response.json()
+
+            if (!response.ok || !data.success || !data.workload) {
+                throw new Error(data.error || 'Unable to generate workload.')
+            }
+
+            const workload = data.workload
+
+            const provider =
+                providerNames.find(
+                    item => item.toLowerCase() === workload.provider.toLowerCase()
+                ) ?? providerNames[0]
+
+            const firstModel = getProviderModels(provider)[0]
+
+            const taskOptions = [
+                'Chat',
+                'Classification / extraction',
+                'Summarization',
+                'Code generation',
+                'RAG / Q&A',
+                'Agentic',
+            ]
+
+            const task = taskOptions.find(
+                item => item.toLowerCase() === String(workload.task).toLowerCase()
+            ) ?? 'Chat'
+
+            setLines(current => {
+                const id = current[0]?.id ?? Date.now()
+
+                const generatedLine: WorkloadLine = {
+                    ...createLine(id),
+                    name: workload.name,
+                    provider,
+                    model: firstModel?.id ?? '',
+                    requests: Number(workload.requests),
+                    inputTokens: Number(workload.inputTokens),
+                    outputTokens: Number(workload.outputTokens),
+                    task,
+                    repeatedPrefix: Number(workload.repeatedPrefix),
+                    batchEligible: Number(workload.batchEligible),
+                }
+
+                return current.length > 0
+                    ? current.map((line, index) =>
+                        index === 0 ? generatedLine : line
+                    )
+                    : [generatedLine]
+            })
+
+            setIntakeSuccess('Workload generated successfully! Review the details below.')
+        } catch (error) {
+            setIntakeError(
+                error instanceof Error ? error.message : 'Something went wrong.'
+            )
+        } finally {
+            setIsGenerating(false)
+        }
+    }
     useEffect(() => {
         const loadWorkloads = async () => {
             try {
@@ -293,7 +376,40 @@ function Workload() {
                         Add the workloads your application sends to AI models.
                     </p>
                 </div>
+                <section className="mb-8 rounded-2xl border border-violet-400/30 bg-violet-500/5 p-6">
+                    <h2 className="text-xl font-bold">
+                        ✨ AI Workload Generator
+                    </h2>
 
+                    <p className="mt-2 text-sm text-gray-400">
+                        Describe your AI application in simple English.
+                        Gemini AI will automatically fill in the workload details.
+                    </p>
+
+                    <textarea
+                        value={description}
+                        onChange={e => setDescription(e.target.value)}
+                        placeholder="Example: I need a customer support chatbot handling 10000 requests per month, with 1500 input tokens and 500 output tokens per request."
+                        rows={4}
+                        className="mt-4 w-full rounded-lg border border-white/10 bg-[#111629] px-4 py-3 text-white placeholder:text-gray-500"
+                    />
+
+                    <button
+                        onClick={generateWorkload}
+                        disabled={isGenerating}
+                        className="mt-4 rounded-lg bg-violet-600 px-6 py-3 font-semibold hover:bg-violet-500 disabled:opacity-50"
+                    >
+                        {isGenerating ? 'Generating...' : '✨ Generate Workload'}
+                    </button>
+
+                    {intakeError && (
+                        <p className="mt-3 text-sm text-red-400">{intakeError}</p>
+                    )}
+
+                    {intakeSuccess && (
+                        <p className="mt-3 text-sm text-green-400">{intakeSuccess}</p>
+                    )}
+                </section>
                 <div className="space-y-6">
                     {lines.map((line, index) => (
                         <section key={line.id} className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">

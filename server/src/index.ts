@@ -3,7 +3,7 @@ import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
 import { testDatabaseConnection, pool } from './db.js'
-
+import intakeRoutes from './routes/intakeRoutes.js'
 dotenv.config()
 
 const app = express()
@@ -15,7 +15,7 @@ app.use(cors({
 
 app.use(express.json())
 app.use('/api/workloads', workloadRoutes)
-
+app.use('/api/intake', intakeRoutes)
 app.get('/', (_req, res) => {
     res.json({
         message: 'TokenWise API is running',
