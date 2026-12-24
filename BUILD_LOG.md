@@ -33,6 +33,23 @@ This document records the actual development progress of TokenWise.
 - Created TESTS.md, updated README.md, and documented the system architecture.
 - Pushed the development changes to GitHub.
 
+## December 24, 2026
+
+- Fixed workload persistence across page refreshes.
+- Updated AI workload generation to append new workloads instead of replacing existing workloads.
+- Verified successful production build using npm run build.
+- Added project screenshots and demo video to README.md.
+- Updated project documentation.
+- Pushed the latest changes to the public GitHub repository.
+- Verified the deployed application.
+
+## Updated Testing Status
+
+- 8 cost engine tests passed.
+- 4 model recommendation tests passed.
+- 2 workload validation tests passed.
+- Total: 14 tests passed.
+
 ## Development Notes
 
 - Development progress is documented according to the work performed.
