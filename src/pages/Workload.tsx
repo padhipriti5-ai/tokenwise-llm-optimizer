@@ -166,11 +166,10 @@ function Workload() {
                 item => item.toLowerCase() === String(workload.task).toLowerCase()
             ) ?? 'Chat'
 
-            setLines(current => {
-                const id = current[0]?.id ?? Date.now()
 
+            setLines(current => {
                 const generatedLine: WorkloadLine = {
-                    ...createLine(id),
+                    ...createLine(Date.now()),
                     name: workload.name,
                     provider,
                     model: firstModel?.id ?? '',
@@ -182,12 +181,9 @@ function Workload() {
                     batchEligible: Number(workload.batchEligible),
                 }
 
-                return current.length > 0
-                    ? current.map((line, index) =>
-                        index === 0 ? generatedLine : line
-                    )
-                    : [generatedLine]
+                return [...current, generatedLine]
             })
+
 
             setIntakeSuccess('Workload generated successfully! Review the details below.')
         } catch (error) {
