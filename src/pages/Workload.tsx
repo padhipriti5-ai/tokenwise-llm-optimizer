@@ -115,6 +115,9 @@ function Workload() {
             return [createLine(1)]
         }
     })
+    useEffect(() => {
+        localStorage.setItem('tokenwise-workloads', JSON.stringify(lines))
+    }, [lines])
     const generateWorkload = async () => {
         setIntakeError('')
         setIntakeSuccess('')
